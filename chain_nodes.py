@@ -99,6 +99,11 @@ from .nodes import (
     _streams_from_latent,
 )
 from .motion_context_upstream import apply_motion_context
+from .geiru_keystone import (
+    LATENT_KEY as GEIRU_KEYSTONE_LATENT_KEY,
+    ROW as GEIRU_KEYSTONE_ROW,
+    install as install_geiru_keystone,
+)
 from .chapter_resolution import (
     normalize_resolution, scene_resolution, saved_resolution,
     apply_chapter_resolutions, common_saved_resolution,
@@ -759,6 +764,7 @@ def _transition_policy_display(value: Any) -> str:
         "drift_av": "Drift-Control AV",
         "color_drift_av": "Color-Stable Drift AV",
         "hard_av": "Hard AV",
+        "geiru_keystone_av": "Geiru Keystone",
         "soft_av": "Soft AV",
         "audio_feather_av": "Audio Feather AV (legacy alias)",
         "legacy": "Legacy",
@@ -777,10 +783,11 @@ def _transition_policy_display(value: Any) -> str:
     }
     preset = str(policy["preset"])
     implementation = str(policy["continuation_mode"])
-    return "%s -> %s + %d frames" % (
+    return "%s -> %s + %d frames%s" % (
         preset_labels.get(preset, preset),
         implementation_labels.get(implementation, implementation),
-        int(policy["context_length"]))
+        int(policy["context_length"]),
+        " + clean anchor" if policy.get("keystone") else "")
 
 
 def _safe_name(value: str, fallback: str = "chain") -> str:
@@ -6539,6 +6546,10 @@ def _scene_dependency_record(
     if transition in DRIFT_CONTROL_CONTINUATION_MODES:
         scopes["incoming_boundary"]["drift_control_av_recipe"] = dict(
             DRIFT_CONTROL_AV_RECIPE)
+    geiru_keystone_recipe = _geiru_keystone_recipe(plan)
+    if geiru_keystone_recipe is not None:
+        scopes["incoming_boundary"]["geiru_keystone_recipe"] = dict(
+            geiru_keystone_recipe)
     if transition in LATENT_COLOR_CARRY_CONTINUATION_MODES:
         scopes["incoming_boundary"]["latent_color_carry_recipe"] = dict(
             LATENT_COLOR_CARRY_RECIPE)
@@ -8179,6 +8190,58 @@ def _locked_saved_resolutions(plan: dict[str, Any]) -> dict[str, Any]:
 
 def _scene_compatibility(plan: dict[str, Any], index: int) -> dict[str, Any]:
     return {**plan["compatibility"], **scene_resolution(plan, index)}
+
+
+def _geiru_keystone_recipe(plan: dict[str, Any]) -> dict[str, Any] | None:
+    """The plan's clean-anchor recipe, or None when the profile is off."""
+    return _resolved_transition_policy(plan).get("keystone")
+
+
+def _geiru_keystone_source_scene(plan: dict[str, Any], index: int) -> int:
+    """The scene a shot starts from: the last visual cut at or before `index`."""
+    scene = int(index)
+    for _ in range(len(plan["shots"])):
+        visual = _resume_context_predecessors(plan, scene).get("visual")
+        if visual is None or int(visual) >= scene:
+            return scene
+        scene = int(visual)
+    raise ValueError(
+        "H3 Geiru Keystone could not resolve what scene %d continues from." %
+        int(index))
+
+
+def _geiru_keystone_anchor(visual_state: dict[str, Any], plan: dict[str, Any],
+                           index: int):
+    """(source scene, its latent 0) for this scene, or None on a shot's first scene.
+
+    The anchor is the opening frame of the shot, sampled before any of the
+    chain's drift existed. A scene that starts a shot has nothing to graft: its
+    own frame 0 is that anchor.
+    """
+    source = _geiru_keystone_source_scene(plan, index)
+    if source >= int(index):
+        return None
+    segment = next(
+        (item for item in (visual_state.get("segments") or ())
+         if isinstance(item, dict) and int(item.get("index", 0)) == source),
+        None)
+    checkpoint = str((segment or {}).get("checkpoint") or "")
+    if not checkpoint:
+        raise ValueError(
+            "H3 Geiru Keystone needs the saved checkpoint of scene %d, the "
+            "scene this shot starts from, but the chain has no record of it. "
+            "Generate that scene first, or switch Scene continuity off Geiru "
+            "Keystone." % source)
+    if _st_load is None:
+        raise RuntimeError(
+            "H3 Geiru Keystone needs safetensors to read that saved scene.")
+    video = _st_load(_absolute_output_path(checkpoint)).get("video")
+    if not torch.is_tensor(video) or video.ndim != 5 or int(video.shape[2]) < 1:
+        raise ValueError(
+            "H3 Geiru Keystone: scene %d's checkpoint has no usable video "
+            "latent. Regenerate it with the current node version, or switch "
+            "the profile off Geiru Keystone." % source)
+    return source, video[:, :, 0:1]
 
 
 def _require_chapter_resolution_locks(plan: dict[str, Any]) -> None:
@@ -14867,7 +14930,10 @@ class MiniMaxH3GenerationProfile:
                                "Hard picture + protected audio keeps both "
                                "boundary prefixes exact; Hard picture + "
                                "smooth audio keeps the picture exact while "
-                               "gently releasing carried audio."}),
+                               "gently releasing carried audio; Geiru "
+                               "Keystone keeps the same protected picture and "
+                               "grafts a clean anchor frame from the scene "
+                               "each shot starts from."}),
                 "audio_profile": (list(GENERATION_AUDIO_PROFILES), {
                     "default": "Generate audio",
                     "display_name": "Audio profile",
@@ -14958,8 +15024,11 @@ class MiniMaxH3AdvancedPolicy:
                                    "choices expose experimental behavior. "
                                    "Color-Stable Drift adds a tapered "
                                    "scene-one VAE delta to the copied video "
-                                   "prefix while leaving audio untouched. It "
-                                   "does not mix with legacy 0.4 audio "
+                                   "prefix while leaving audio untouched. "
+                                   "Geiru Keystone keeps the hard 39-frame "
+                                   "picture and grafts a clean anchor frame "
+                                   "from the scene each shot starts from. "
+                                   "It does not mix with legacy 0.4 audio "
                                    "settings. The recipe also supplies its "
                                    "matching generated-audio context length."}),
             },
@@ -19026,6 +19095,9 @@ class MiniMaxH3ChainContext:
                 and audio_context_length > 0)
             detail_video_seed = (
                 int(shot["seed"]) ^ int(DETAIL_AV_RECIPE["seed_xor"]))
+            keystone = None
+            if _geiru_keystone_recipe(plan) is not None:
+                keystone = _geiru_keystone_anchor(visual_state, plan, index)
             out_conditioning, out_latent, trim = apply_masked_prefix(
                 conditioning=conditioning,
                 vae=vae,
@@ -19048,6 +19120,7 @@ class MiniMaxH3ChainContext:
                 context_masks=(shot.get("visual_context_blocks")
                                if any("weaken_mask" in block for block in
                                       shot.get("visual_context_blocks", [])) else None),
+                geiru_keystone=(keystone[1] if keystone is not None else None),
             )
             from .selflift_state import with_previous_context
             # Those modes deliberately transform the HQ prefix. Downsample
@@ -19086,6 +19159,8 @@ class MiniMaxH3ChainContext:
                 install_kwargs = {}
                 if drift_sigmas is not None:
                     install_kwargs["schedule_override"] = drift_sigmas
+                if keystone is not None:
+                    install_kwargs["locked_rows"] = (GEIRU_KEYSTONE_ROW,)
                 if model is not None:
                     out_model = install_drift_control_av_model(
                         model, out_latent, prefix_steps, **install_kwargs)
@@ -19095,6 +19170,20 @@ class MiniMaxH3ChainContext:
                         "one MODEL to Chain Context, or connect drift_sigmas "
                         "and patch every switched MODEL branch inline."
                     )
+            if keystone is not None:
+                if out_model is None:
+                    raise ValueError(
+                        "Geiru Keystone needs Chain Context's optional MODEL "
+                        "input so the chain's own latent 0 can be put back "
+                        "after sampling. Connect the H3 MODEL, or switch "
+                        "Scene continuity off Geiru Keystone.")
+                out_model = install_geiru_keystone(
+                    out_model, out_latent[GEIRU_KEYSTONE_LATENT_KEY])
+                _LOG.info(
+                    "H3 Geiru Keystone scene %d: latent 0 = scene %d latent 0 "
+                    "(the scene this shot starts from); the chain's own row is "
+                    "put back after sampling",
+                    int(index), int(keystone[0]))
             return (out_conditioning, trim, True, out_latent, out_model)
         previous_latent = (visual_state.get("previous_latent")
                            if generated_audio_context else None)

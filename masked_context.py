@@ -19,6 +19,8 @@ import math
 import torch
 
 from .contracts_v05 import CONTEXT_SPATIAL_PROXY_RECIPE, DETAIL_AV_RECIPE
+from .geiru_keystone import LATENT_KEY as GEIRU_KEYSTONE_LATENT_KEY
+from .geiru_keystone import graft as graft_geiru_keystone
 from .nodes import (
     AV_RUN_GRID,
     AUDIO_HZ,
@@ -553,6 +555,7 @@ def apply_masked_prefix(
     preserve_audio_prefix=True,
     detail_video_taper=False,
     detail_video_seed=0,
+    geiru_keystone=None,
     context_spatial_proxy="off",
     latent_color_carry=None,
     context_masks=None,
@@ -724,6 +727,15 @@ def apply_masked_prefix(
             raise ValueError("Context weaken masks must cover exactly the selected prefix.")
         release_context_regions(video_mask, context_masks)
 
+    keystone_original = None
+    if geiru_keystone is not None:
+        if video_steps < 1:
+            raise ValueError(
+                "Geiru Keystone needs a held first latent, but this scene "
+                "carries no video context.")
+        keystone_original = graft_geiru_keystone(
+            out_video, video_mask, geiru_keystone)
+
     import comfy.nested_tensor
 
     out_latent = latent.copy()
@@ -731,6 +743,8 @@ def apply_masked_prefix(
         (out_video, out_audio))
     out_latent["noise_mask"] = comfy.nested_tensor.NestedTensor(
         (video_mask, audio_mask))
+    if keystone_original is not None:
+        out_latent[GEIRU_KEYSTONE_LATENT_KEY] = keystone_original
     out_conditioning = _drop_prefix_guides(conditioning, frames)
 
     if not bool(preserve_audio_prefix):
@@ -757,6 +771,10 @@ def apply_masked_prefix(
             ("applied" if latent_color_summary.get("applied") else "neutral",
              float(latent_color_summary.get("brightness", 0.0)),
              float(latent_color_summary.get("saturation", 1.0))))
+    if keystone_original is not None:
+        mask_summary += (
+            "; Geiru Keystone anchor in latent 0 (the chain's own row is put "
+            "back after sampling)")
     _LOG.info(
         "h3_masked_prefix: preserved %d target frames = %d video steps / %d "
         "audio steps (%.3fs, video from %s, audio from %s); %s; target %d "

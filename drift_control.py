@@ -104,6 +104,7 @@ def apply_dynamic_prefix_mask(
     prefix_steps: int,
     ratio: float,
     taper_steps: int,
+    locked_rows: tuple[int, ...] = (),
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Return a packed sampler mask and its one-channel H3 video mask."""
     if not torch.is_tensor(packed_mask) or packed_mask.ndim != 3:
@@ -138,6 +139,12 @@ def apply_dynamic_prefix_mask(
         dtype=video.dtype,
     ).mul_(float(max(0.0, min(1.0, ratio))))
     video[:, :, :steps] = weights.view(1, 1, steps, 1, 1)
+    # Geiru Keystone's anchor row is held at latent 0 of every scene: the
+    # matched-noise ramp must not re-noise it, or the anchor would be washed out
+    # and nothing downstream could tell that row was locked.
+    for row in locked_rows:
+        if 0 <= int(row) < steps:
+            video[:, :, int(row)] = 0.0
     # H3 consumes a one-channel latent-grid mask.  The final merged mask path
     # ceil-quantizes its token grid; doing the same here keeps the dynamic
     # apply-model wrapper consistent on native and compatibility cores.
@@ -156,9 +163,11 @@ class _DriftControlMaskState:
         prefix_steps: int,
         schedule_override: Any = None,
         reference_samples: Any = None,
+        locked_rows: tuple[int, ...] = (),
     ):
         self.video_shape = tuple(int(value) for value in video_shape)
         self.prefix_steps = int(prefix_steps)
+        self.locked_rows = tuple(int(row) for row in locked_rows)
         self.matched_steps = int(DRIFT_CONTROL_AV_RECIPE["matched_steps"])
         self.taper_steps = int(DRIFT_CONTROL_AV_RECIPE["taper_steps"])
         if self.prefix_steps != self.matched_steps + self.taper_steps:
@@ -199,6 +208,7 @@ class _DriftControlMaskState:
             self.prefix_steps,
             ratio,
             self.taper_steps,
+            locked_rows=self.locked_rows,
         )
         self.current_video_mask = video_mask
         self.last_sigma = current
@@ -335,6 +345,7 @@ def install_drift_control_av_model(
     latent: dict[str, Any],
     prefix_steps: int,
     schedule_override: Any = None,
+    locked_rows: tuple[int, ...] = (),
 ):
     """Clone an H3 MODEL and install the coupled dynamic-mask hooks."""
     if model is None:
@@ -398,6 +409,7 @@ def install_drift_control_av_model(
         int(prefix_steps),
         schedule_override=schedule_override,
         reference_samples=samples,
+        locked_rows=tuple(locked_rows),
     )
     patched.set_model_denoise_mask_function(state.denoise_mask_function)
     patched.add_wrapper_with_key(

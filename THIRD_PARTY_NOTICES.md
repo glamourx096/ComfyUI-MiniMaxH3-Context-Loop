@@ -283,6 +283,29 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Geiru Context Suite
+
+The `geiru_keystone_av` / **Geiru Keystone** transition adapts the clean-anchor
+graft and its post-sampling restore from
+[geiru_context_suite](https://github.com/roycho87/geiru_context_suite)
+(*Geiru Keystone*, node `H3ClownKeyframe`) by **roycho87**, at revision
+`d7da1cd8a4e685546fff099c5cf70c5bfbe23fc5` (2026-11-25), GPL-3.0.
+
+Only the anchor idea is borrowed: latent 0 of a continuing scene is filled
+with latent 0 of the scene the shot starts from, locked, and put back after
+sampling. This pack selects that anchor automatically from its own plan
+(the last visual cut at or before the scene, rather than a hand-set source
+clip), records the recipe in the scene dependency contract so a changed anchor
+cannot be resumed as if it matched, and holds the anchor row at zero inside
+Drift-Control AV's dynamic prefix mask. Restore uses one ComfyUI
+`OUTER_SAMPLE` wrapper; none of the upstream attention, block-forward, or
+node code is copied. Implementation: [`geiru_keystone.py`](../geiru_keystone.py),
+[`masked_context.py`](../masked_context.py), [`drift_control.py`](../drift_control.py),
+[`contracts_v05.py`](../contracts_v05.py).
+
+Geiru Context Suite is distributed under GPL-3.0, the same license as this
+repository; the full text is in [`LICENSE`](../LICENSE).
+
 ## ComfyUI-MiniMaxH3-Easy
 
 The H3 Chain Plan editors' quick `@` reference-tag and `#` dialogue-tag

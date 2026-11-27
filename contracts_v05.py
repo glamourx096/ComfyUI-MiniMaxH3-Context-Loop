@@ -23,12 +23,14 @@ SOURCE_REFERENCE_POLICIES = ("off", "on")
 GENERATED_CONTINUITY_POLICIES = ("off", "on")
 SOURCE_AUDIO_TARGET_POLICIES = ("off", "locked")
 PAIRED_AUDIO_POLICIES = ("off", "embedded")
-PRIMARY_TRANSITION_PRESETS = ("cut", "guide", "hard_av", "soft_av")
+PRIMARY_TRANSITION_PRESETS = (
+    "cut", "guide", "hard_av", "soft_av", "geiru_keystone_av")
 GENERATION_SCENE_PROFILES = {
     "Visual continuity": "guide",
     "Independent scenes": "cut",
     "Hard picture + protected audio": "hard_av",
     "Hard picture + smooth audio": "soft_av",
+    "Geiru Keystone": "geiru_keystone_av",
 }
 GENERATION_AUDIO_PROFILES = {
     "Generate audio": ("generated", "off", "on", False),
@@ -40,7 +42,8 @@ GENERATION_AUDIO_PROFILES = {
 }
 ADVANCED_TRANSITION_PRESETS = (
     "cut", "guide", "tone_guide", "latent_guide", "detail_guide",
-    "detail_av", "drift_av", "color_drift_av", "hard_av", "soft_av",
+    "detail_av", "drift_av", "color_drift_av", "hard_av",
+    "geiru_keystone_av", "soft_av",
 )
 DEFAULT_AUDIO_CONTEXT_LENGTH = 22
 CONTEXT_SPATIAL_PROXY_MODES = ("off", "rgb_5_6", "latent_5_6")
@@ -79,6 +82,22 @@ DETAIL_AV_RECIPE = {
 # complete matched-noise ratio; the newest four taper .75/.50/.25/.00 so the
 # generated-future boundary remains exact.  Audio retains the selected Audio
 # Policy's normal hard/open mask.
+# Clean anchor for every continuation, adapted from roycho87's GPL-3.0 Geiru
+# Context Suite (Geiru Keystone).  Latent 0 of a continuing scene is filled with
+# latent 0 of the scene that starts the shot - a frame sampled before any of the
+# chain's drift existed - and locked, so the model is told that clean frame sits
+# right before the new picture.  After sampling the chain's own row is put back,
+# so the saved checkpoint and the delivered video still join seamlessly and a
+# predecessor latent is never rewritten.  The recipe only touches the scene
+# being generated; it is recorded with the scene dependency like the other
+# borrowed boundary recipes.
+GEIRU_KEYSTONE_RECIPE = {
+    "version": "h3_geiru_keystone_v1",
+    "source": "shot_start",
+    "row": 0,
+    "restore": True,
+}
+
 DRIFT_CONTROL_AV_RECIPE = {
     "version": "h3_drift_control_av_v1",
     "context_frames": 39,
@@ -199,6 +218,12 @@ TRANSITION_PRESETS = {
         "continuation_mode": "masked_av",
         "context_length": 39,
         "label": "Hard continuation",
+    },
+    "geiru_keystone_av": {
+        "continuation_mode": "masked_av",
+        "context_length": 39,
+        "label": "Geiru Keystone",
+        "keystone": dict(GEIRU_KEYSTONE_RECIPE),
     },
     "soft_av": {
         "continuation_mode": "audio_feathered_av",
@@ -463,7 +488,10 @@ def transition_preset(name: str) -> dict[str, Any]:
         preset = TRANSITION_PRESETS[str(name)]
     except KeyError as exc:
         raise ValueError("Unknown H3 transition preset %r." % name) from exc
-    return {"version": TRANSITION_POLICY_VERSION, "preset": str(name), **preset}
+    resolved = {"version": TRANSITION_POLICY_VERSION, "preset": str(name), **preset}
+    if "keystone" in resolved:
+        resolved["keystone"] = dict(resolved["keystone"])
+    return resolved
 
 
 def transition_policy(

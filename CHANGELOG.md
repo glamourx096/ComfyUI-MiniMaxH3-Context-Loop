@@ -4,6 +4,18 @@ Newest first. This file keeps release history out of the onboarding README.
 
 ## Unreleased
 
+- Add a **Geiru Keystone** scene-continuity profile (adapted from roycho87's
+  Geiru Context Suite). It keeps Hard picture + protected audio's 39-frame
+  boundary and frame counts unchanged, and additionally fills each
+  continuation's latent 0 with latent 0 of the scene the shot starts from —
+  found automatically by walking back to the last visual cut — then puts the
+  chain's own row back after sampling so saved latents and the delivered video
+  still join seamlessly. The anchor is a hard error when its source scene is
+  missing or was rendered at another resolution. Drift-Control AV now leaves
+  the anchor row locked instead of re-noising it, and the recipe is recorded in
+  the scene dependency contract. Switching the profile mid-run still needs
+  `verify_resume_history` off, like any other boundary-profile change.
+
 - Add a configurable Direct API timeout for prompt optimization and asset
   descriptions (30–7200 seconds, default 300), with an actionable timeout error
   for slow/reasoning models (#114). Keep media permission and destination guards.

@@ -49,7 +49,7 @@ import {
     sceneAudioPolicy,
     sceneTransitionPreset,
     transitionPresetLabel,
-} from "./h3_policy_core.mjs?v=0.7.10";
+} from "./h3_policy_core.mjs?v=0.7.11";
 import {
     resolveAudioContextLength,
     resolveAudioPolicy,

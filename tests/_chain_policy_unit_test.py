@@ -65,7 +65,8 @@ assert profile_node.INPUT_TYPES()["optional"]["lip_sync_options"][0] == (
 assert tuple(profile_inputs["scene_continuity"][0]) == (
     "Visual continuity", "Independent scenes",
     "Hard picture + protected audio",
-    "Hard picture + smooth audio")
+    "Hard picture + smooth audio",
+    "Geiru Keystone")
 assert tuple(profile_inputs["audio_profile"][0]) == (
     "Generate audio", "Generate fresh audio per scene",
     "Lip-sync to source audio", "Generate audio from source guide",
@@ -113,7 +114,8 @@ advanced_inputs = advanced.INPUT_TYPES()["required"]
 assert advanced_inputs["chain_policy"][0] == chain.CHAIN_POLICY_TYPE
 assert tuple(advanced_inputs["incoming_transition"][0]) == (
     "cut", "guide", "tone_guide", "latent_guide", "detail_guide",
-    "detail_av", "drift_av", "color_drift_av", "hard_av", "soft_av")
+    "detail_av", "drift_av", "color_drift_av", "hard_av",
+    "geiru_keystone_av", "soft_av")
 drift, drift_status = advanced.apply(combined, "drift_av")
 assert drift["audio_policy"] == combined["audio_policy"]
 assert drift["transition_policy"] == chain._contract_transition_policy(

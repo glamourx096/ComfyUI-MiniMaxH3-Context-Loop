@@ -13,7 +13,7 @@ import {contextMaskEditor} from "./h3_context_mask_editor.mjs?v=0.7.2";
 import {StudioBranches, BranchDrafts, branchOperationId, branchWidgetTransaction, branchRequestPath, workingBranchId, visibleWorkingBranches} from "./h3_working_branches.mjs?v=0.7.31";
 import {browserBranchRecoveryStorage} from "./h3_branch_recovery_storage.mjs?v=0.7.23";
 import {PLAN_SETTING_WIDGETS} from "./h3_project_plan_switch.mjs?v=0.7.6";
-import {branchPolicyNodes, captureBranchPlanInputs, restoreBranchPolicyInputs} from "./h3_plan_restore_core.mjs?v=0.7.22";
+import {branchPolicyNodes, captureBranchPlanInputs, restoreBranchPolicyInputs} from "./h3_plan_restore_core.mjs?v=0.7.23";
 import {inputSource as resolvedInputSource} from "./h3_reference_preview_core.mjs?v=0.7.27";
 import {syncManagedPlanRunName} from "./h3_project_asset_sync_core.mjs?v=0.7.3";
 import {
@@ -91,7 +91,7 @@ import {
     sceneAudioPolicy,
     sceneTransitionPreset,
     transitionPresetLabel,
-} from "./h3_policy_core.mjs?v=0.7.10";
+} from "./h3_policy_core.mjs?v=0.7.11";
 import {
     resolveAudioContextLength,
     resolveAudioPolicy,

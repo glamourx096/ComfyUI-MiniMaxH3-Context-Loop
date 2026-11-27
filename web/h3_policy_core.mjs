@@ -3,7 +3,7 @@
 // presentation, and restore UI from inventing different preset mappings.
 
 export const PRIMARY_TRANSITION_PRESETS = Object.freeze([
-    "cut", "guide", "hard_av", "soft_av",
+    "cut", "guide", "hard_av", "soft_av", "geiru_keystone_av",
 ]);
 
 export const GENERATION_SCENE_PROFILES = Object.freeze({
@@ -11,6 +11,7 @@ export const GENERATION_SCENE_PROFILES = Object.freeze({
     "Independent scenes": "cut",
     "Hard picture + protected audio": "hard_av",
     "Hard picture + smooth audio": "soft_av",
+    "Geiru Keystone": "geiru_keystone_av",
 });
 
 export const GENERATION_AUDIO_PROFILES = Object.freeze({
@@ -78,6 +79,11 @@ export const TRANSITION_PRESETS = Object.freeze({
         continuationMode: "masked_av", contextLength: 39,
         label: "Hard AV", description: "Protected 39-frame AV prefix",
     }),
+    geiru_keystone_av: Object.freeze({
+        continuationMode: "masked_av", contextLength: 39, keystone: true,
+        label: "Geiru Keystone",
+        description: "Protected 39-frame AV prefix with a clean anchor frame",
+    }),
     soft_av: Object.freeze({
         continuationMode: "audio_feathered_av", contextLength: 39,
         label: "Soft AV", description: "Hard picture with a short audio release",
@@ -93,7 +99,8 @@ export const TRANSITION_PRESETS = Object.freeze({
 // audio_feather_av spelling is a read-only migration alias for soft_av.
 export const ADVANCED_TRANSITION_PRESETS = Object.freeze([
     "cut", "guide", "tone_guide", "latent_guide", "detail_guide",
-    "detail_av", "drift_av", "color_drift_av", "hard_av", "soft_av",
+    "detail_av", "drift_av", "color_drift_av", "hard_av",
+    "geiru_keystone_av", "soft_av",
 ]);
 
 export const LEGACY_AUDIO_POLICIES = Object.freeze({
@@ -104,6 +111,19 @@ export const LEGACY_AUDIO_POLICIES = Object.freeze({
 
 export function transitionPreset(name) {
     return TRANSITION_PRESETS[String(name)] ?? null;
+}
+
+// Restoring a saved Plan into a policy widget must keep the preset it was
+// authored with: presets can share one implementation (hard_av and
+// geiru_keystone_av are both masked_av/39) and only the name tells them apart.
+export function resolvedPresetName(savedPreset, continuationMode, contextLength) {
+    const name = String(savedPreset ?? "");
+    const saved = TRANSITION_PRESETS[name];
+    if (saved && saved.continuationMode === String(continuationMode ?? "")
+            && saved.contextLength === Number(contextLength)) {
+        return name;
+    }
+    return transitionPresetName(continuationMode, contextLength);
 }
 
 export function transitionPresetName(

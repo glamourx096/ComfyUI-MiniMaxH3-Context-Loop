@@ -1,4 +1,4 @@
-import {sceneAudioPolicy} from "./h3_policy_core.mjs?v=0.7.10";
+import {sceneAudioPolicy} from "./h3_policy_core.mjs?v=0.7.11";
 
 export function normalizeSceneLipSyncSource(value) {
     if (value == null) return null;

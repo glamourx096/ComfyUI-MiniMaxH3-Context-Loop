@@ -4,9 +4,9 @@ import {
     GENERATION_SCENE_PROFILES,
     LEGACY_AUDIO_POLICIES,
     PRIMARY_TRANSITION_PRESETS,
+    resolvedPresetName,
     transitionPreset,
-    transitionPresetName,
-} from "./h3_policy_core.mjs?v=0.7.10";
+} from "./h3_policy_core.mjs?v=0.7.11";
 import {resolveAudioContextLength, resolveAudioPolicy, resolveTransitionPolicy} from "./h3_socket_presentation_core.mjs?v=0.7.11";
 
 const CHAIN_POLICY_NODE = "MiniMaxH3ChainPolicy";
@@ -218,8 +218,9 @@ function restoreCompactTransition(node, policyInputs, planInputs,
     const transition = policyInputs.transition_policy;
     if (!transition || typeof transition !== "object") return;
     const effective = effectiveTransition(transition);
-    const preset = effective ? transitionPresetName(
-        effective.continuationMode, effective.contextLength) : "custom";
+    const preset = effective ? resolvedPresetName(
+        transition.preset, effective.continuationMode,
+        effective.contextLength) : "custom";
     const savedAudioContext = Number(planInputs?.audio_context_length);
     const audioContextMatches = !Number.isInteger(savedAudioContext)
         || savedAudioContext === effective?.contextLength;
@@ -242,8 +243,9 @@ function restoreProfileTransition(node, policyInputs, planInputs,
     const transition = policyInputs.transition_policy;
     if (!transition || typeof transition !== "object") return;
     const effective = effectiveTransition(transition);
-    const preset = effective ? transitionPresetName(
-        effective.continuationMode, effective.contextLength) : "custom";
+    const preset = effective ? resolvedPresetName(
+        transition.preset, effective.continuationMode,
+        effective.contextLength) : "custom";
     const selected = Object.entries(GENERATION_SCENE_PROFILES).find(
         ([, profilePreset]) => profilePreset === preset,
     )?.[0];
@@ -327,8 +329,9 @@ function restoreAdvancedTransition(node, policyInputs, planInputs,
         unavailable.push("transition_policy (invalid saved boundary)");
         return;
     }
-    const preset = transitionPresetName(
-        effective.continuationMode, effective.contextLength);
+    const preset = resolvedPresetName(
+        transition.preset, effective.continuationMode,
+        effective.contextLength);
     const savedAudioContext = Number(planInputs?.audio_context_length);
     const audioContextMatches = !Number.isInteger(savedAudioContext)
         || savedAudioContext === effective.contextLength;
