@@ -4,6 +4,11 @@ Newest first. This file keeps release history out of the onboarding README.
 
 ## Unreleased
 
+- Duplicate a scene under the next free number when its name ends in a digit:
+  `scene_04` becomes `scene_05` instead of `scene_04_copy`. Names without a
+  trailing number, and purely numeric names (which the Plan reads as scene
+  positions), keep the `_copy` tail.
+
 - Add a **Geiru Keystone** scene-continuity profile (adapted from roycho87's
   Geiru Context Suite). It keeps Hard picture + protected audio's 39-frame
   boundary and frame counts unchanged, and additionally fills each

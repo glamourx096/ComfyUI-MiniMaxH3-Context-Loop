@@ -135,6 +135,19 @@ const normalizedCopy = duplicateShot(normalizedIds.shots, 5);
 assert.equal(normalizedCopy.visual_context_source, "scene_6");
 valid(normalizedIds, "normalized scene ID after duplication");
 
+// A trailing number names the next free take instead of appending _copy.
+const numbered = [{id:"scene_01"}, {id:"scene_05"}];
+assert.equal(duplicateShot(numbered, 0).id, "scene_02");
+assert.equal(duplicateShot(numbered, 2).id, "scene_06");
+const taken = [{id:"scene_01"}, {id:"scene_02"}, {id:"scene_03"}];
+assert.equal(duplicateShot(taken, 0).id, "scene_04");
+assert.equal(duplicateShot([{id:"take_99"}], 0).id, "take_100");
+const unnamedCopy = [{id:"one"}, {id:"two"}];
+duplicateShot(unnamedCopy, 0);
+assert.equal(unnamedCopy[1].id, "one_copy");
+assert.equal(duplicateShot([{id:"123"}, {id:"next"}], 0).id, "123_copy",
+    "positional scene references are not renumbered");
+
 const independent = makePlan();
 independent.shots[5].context_length = 0;
 independent.shots[5].audio_context_length = 0;

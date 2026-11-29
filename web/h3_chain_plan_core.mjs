@@ -603,11 +603,15 @@ export function removePlanShot(plan, index) {
     return removed;
 }
 
-export function uniqueShotId(shots, requested = "scene") {
-    const used = new Set(shots.map((shot, offset) => safeShotId(
+function usedShotIds(shots) {
+    return new Set(shots.map((shot, offset) => safeShotId(
         shot?.id,
         `clip_${String(offset + 1).padStart(4, "0")}`,
     )));
+}
+
+export function uniqueShotId(shots, requested = "scene") {
+    const used = usedShotIds(shots);
     const base = safeShotId(requested, "scene");
     if (!used.has(base)) return base;
     for (let suffix = 2; suffix <= MAX_SHOTS + 1; suffix += 1) {
@@ -616,6 +620,23 @@ export function uniqueShotId(shots, requested = "scene") {
         if (!used.has(candidate)) return candidate;
     }
     return `${base}_${Date.now()}`.slice(0, 96);
+}
+
+function duplicateShotId(shots, base) {
+    const used = usedShotIds(shots);
+    // A trailing number names the next take: scene_04 becomes scene_05.
+    // Purely numeric ids keep the _copy tail because scene references are
+    // spelled with positions.
+    const numbered = /^(.*\D)(\d{1,15})$/.exec(base);
+    if (numbered) {
+        const [, head, digits] = numbered;
+        const first = Number(digits);
+        for (let step = 1; step <= MAX_SHOTS; step += 1) {
+            const candidate = `${head}${String(first + step).padStart(digits.length, "0")}`;
+            if (!used.has(candidate)) return candidate.slice(0, 96);
+        }
+    }
+    return uniqueShotId(shots, `${base}_copy`);
 }
 
 export function makeShot(shots = []) {
@@ -636,10 +657,10 @@ export function duplicateShot(shots, index) {
         shot.id, `clip_${String(offset + 1).padStart(4, "0")}`,
     ));
     const duplicated = clone(shots[index]);
-    duplicated.id = uniqueShotId(shots, `${safeShotId(
+    duplicated.id = duplicateShotId(shots, safeShotId(
         duplicated.id,
         `scene_${String(index + 1).padStart(2, "0")}`,
-    )}_copy`);
+    ));
     // Pin legacy implicit identities before insertion shifts their positions.
     // Existing ID-based links and delegated prompts must keep naming the same
     // original scene, not the new occupant of its old index.
