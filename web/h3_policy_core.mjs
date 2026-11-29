@@ -127,17 +127,24 @@ export function resolvedPresetName(savedPreset, continuationMode, contextLength)
 }
 
 export function transitionPresetName(
-    continuationMode, contextLength, {includeAlias = false} = {},
+    continuationMode, contextLength, {includeAlias = false, keystone = null} = {},
 ) {
     const mode = String(continuationMode ?? "");
     const context = Number(contextLength);
+    let fallback = "custom";
     for (const [name, preset] of Object.entries(TRANSITION_PRESETS)) {
         if (!includeAlias && name === "audio_feather_av") continue;
-        if (preset.continuationMode === mode && preset.contextLength === context) {
+        if (preset.continuationMode !== mode || preset.contextLength !== context) {
+            continue;
+        }
+        // hard_av and geiru_keystone_av share one implementation; the scene's
+        // clean-anchor override is what tells them apart.
+        if (keystone === null || Boolean(preset.keystone) === Boolean(keystone)) {
             return name;
         }
+        if (fallback === "custom") fallback = name;
     }
-    return "custom";
+    return fallback;
 }
 
 export function transitionPresetLabel(name) {
@@ -148,7 +155,7 @@ export function transitionPresetLabel(name) {
 
 export function sceneTransitionPreset(
     shot, defaultContinuationMode = "guide", defaultContextLength = 22,
-    defaultAudioContextLength = defaultContextLength,
+    defaultAudioContextLength = defaultContextLength, defaultKeystone = false,
 ) {
     const hasAudioContext = Object.hasOwn(shot ?? {}, "audio_context_length")
         && shot.audio_context_length !== null
@@ -165,9 +172,13 @@ export function sceneTransitionPreset(
     if (!hasMode && !hasContext && !hasAudioContext) {
         return "inherit";
     }
+    const override = sceneKeystoneOverride(shot);
+    const keystone = override === "inherit"
+        ? Boolean(defaultKeystone) : override === "on";
     const selected = transitionPresetName(
         hasMode ? shot.continuation_mode : defaultContinuationMode,
         hasContext ? shot.context_length : defaultContextLength,
+        {keystone},
     );
     const effectiveAudioContext = hasAudioContext
         ? Number(shot.audio_context_length) : Number(defaultAudioContextLength);
@@ -188,6 +199,7 @@ export function applySceneTransitionPreset(shot, name) {
         delete shot.continuation_mode;
         delete shot.context_length;
         delete shot.audio_context_length;
+        delete shot.keystone;
         return shot;
     }
     if (!PRIMARY_TRANSITION_PRESETS.includes(selected)) {
@@ -199,7 +211,44 @@ export function applySceneTransitionPreset(shot, name) {
     // Keep generated-audio carry on the same tested boundary without
     // exposing a second normal-user duration choice.
     shot.audio_context_length = preset.contextLength;
+    // A preset is a complete boundary declaration, so the scene keeps its own
+    // clean-anchor choice even when the Chain Policy profile enables one.
+    shot.keystone = Boolean(preset.keystone);
     return shot;
+}
+
+export function sceneKeystoneOverride(shot) {
+    if (!Object.hasOwn(shot ?? {}, "keystone")) return "inherit";
+    const raw = shot.keystone;
+    if (raw === null || (typeof raw === "string"
+            && ["", "inherit"].includes(raw.trim().toLowerCase()))) {
+        return "inherit";
+    }
+    if (typeof raw === "boolean") return raw ? "on" : "off";
+    const value = String(raw).trim().toLowerCase();
+    if (["on", "true", "1"].includes(value)) return "on";
+    if (["off", "false", "0"].includes(value)) return "off";
+    throw new Error(`Unknown scene keystone override “${raw}”.`);
+}
+
+export function applySceneKeystoneOverride(shot, value) {
+    if (!shot || typeof shot !== "object" || Array.isArray(shot)) {
+        throw new Error("A scene keystone override requires a scene object.");
+    }
+    const selected = String(value ?? "inherit").trim().toLowerCase();
+    if (!selected || selected === "inherit") {
+        delete shot.keystone;
+        return shot;
+    }
+    if (selected === "on") {
+        shot.keystone = true;
+        return shot;
+    }
+    if (selected === "off") {
+        shot.keystone = false;
+        return shot;
+    }
+    throw new Error(`Unknown scene keystone override “${value}”.`);
 }
 
 export function primaryTransitionOptions() {

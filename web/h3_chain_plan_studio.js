@@ -83,15 +83,18 @@ import {
 } from "./h3_reference_preview_core.mjs?v=0.7.27";
 import {
     applySceneAudioOverride,
+    applySceneKeystoneOverride,
     applySceneLipSync,
     sceneLipSyncMode,
     applySceneTransitionPreset,
     primaryTransitionOptions,
     sceneAudioOverride,
     sceneAudioPolicy,
+    sceneKeystoneOverride,
     sceneTransitionPreset,
+    transitionPreset,
     transitionPresetLabel,
-} from "./h3_policy_core.mjs?v=0.7.11";
+} from "./h3_policy_core.mjs?v=0.7.12";
 import {
     resolveAudioContextLength,
     resolveAudioPolicy,
@@ -1080,6 +1083,7 @@ function mount(node) {
             sourceAudioTarget:audioPolicy.known
                 ? audioPolicy.sourceAudioTarget ?? "off" : "off",
             transitionPreset:transition.known ? transition.preset : "custom",
+            keystone:Boolean(transitionPreset(transition.preset)?.keystone),
             audioPolicy,
             defaultDurationSeconds:widget(owner, "default_duration_seconds")?.value ?? 15,
             defaultSteps:widget(owner, "default_steps")?.value ?? 20,
@@ -1100,6 +1104,7 @@ function mount(node) {
             transition.known
                 ? transition.continuationMode
                 : widget(planOwner, "continuation_mode")?.value ?? "guide",
+            Boolean(transitionPreset(transition.preset)?.keystone),
             audioPolicy.sourceReference,
             audioPolicy.generatedContinuity,
             audioPolicy.sourceAudioTarget ?? "off",
@@ -3877,6 +3882,7 @@ function mount(node) {
                 shot, planSettings.continuationMode,
                 planSettings.contextLength,
                 planSettings.audioContextLength,
+                planSettings.keystone,
             );
             let custom = incomingTransition.querySelector(
                 'option[value="custom"]',
@@ -5309,6 +5315,30 @@ function mount(node) {
             writePlan();
             renderShell();
         });
+        const keystoneAnchor = element("select");
+        const planKeystone = Boolean(transitionPreset(
+            settings().transitionPreset)?.keystone);
+        for (const [value, label] of [
+            ["inherit", `Inherit · ${planKeystone ? "On" : "Off"}`],
+            ["on", "On · graft the clean anchor frame"],
+            ["off", "Off · keep the plain boundary"],
+        ]) {
+            const option = element("option", "", label);
+            option.value = value;
+            keystoneAnchor.append(option);
+        }
+        keystoneAnchor.value = sceneKeystoneOverride(shot);
+        keystoneAnchor.title = "Geiru Keystone anchor entering this scene. "
+            + "On fills latent 0 with latent 0 of the scene this shot starts "
+            + "from, then puts the chain's own row back after sampling; a "
+            + "scene that starts its own shot has nothing to graft. Off keeps "
+            + "the plain boundary even when the Chain Policy profile enables "
+            + "the anchor.";
+        keystoneAnchor.addEventListener("change", () => {
+            applySceneKeystoneOverride(shot, keystoneAnchor.value);
+            writePlan();
+            renderShell();
+        });
         const spatialProxyControl = element("select");
         for (const [value, label] of [
             ["", "Off · native context"],
@@ -5335,6 +5365,7 @@ function mount(node) {
             field("Picture context total", visualTotal),
             field("Audio context total", audioTotal),
             field("Boundary implementation", implementation),
+            field("Keystone anchor", keystoneAnchor),
             field("Boundary spatial proxy", spatialProxyControl),
         );
         panel.append(contextSettings);

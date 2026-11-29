@@ -160,6 +160,7 @@ from .contracts_v05 import (
     GENERATION_AUDIO_PROFILES,
     GENERATION_SCENE_PROFILES,
     GENERATED_CONTINUITY_POLICIES,
+    GEIRU_KEYSTONE_RECIPE,
     LIP_SYNC_OPTIONS_VERSION,
     PRIMARY_TRANSITION_PRESETS,
     PREFLIGHT_VERSION,
@@ -6156,6 +6157,8 @@ def _legacy_history_contract(
         # scene and the continuation history after it.
         if "continuation_mode" in shot:
             contract["continuation_mode"] = shot["continuation_mode"]
+        if "keystone" in shot:
+            contract["keystone"] = bool(shot["keystone"])
         if "resolution" in shot:
             contract["resolution"] = dict(shot["resolution"])
         if "context_length" in shot:
@@ -6546,7 +6549,7 @@ def _scene_dependency_record(
     if transition in DRIFT_CONTROL_CONTINUATION_MODES:
         scopes["incoming_boundary"]["drift_control_av_recipe"] = dict(
             DRIFT_CONTROL_AV_RECIPE)
-    geiru_keystone_recipe = _geiru_keystone_recipe(plan)
+    geiru_keystone_recipe = _geiru_keystone_recipe(plan, index)
     if geiru_keystone_recipe is not None:
         scopes["incoming_boundary"]["geiru_keystone_recipe"] = dict(
             geiru_keystone_recipe)
@@ -7752,6 +7755,25 @@ def _normalize_plan(
         # values preserves old guide plan and checkpoint hashes exactly.
         if "continuation_mode" in item:
             shot["continuation_mode"] = shot_continuation_mode
+        # Per-scene clean-anchor override. Absence inherits the Plan's
+        # scene-continuity profile, so every Plan authored before this
+        # field existed keeps its exact serialized hash.
+        if "keystone" in item:
+            raw_keystone = item.get("keystone")
+            if isinstance(raw_keystone, bool):
+                shot["keystone"] = raw_keystone
+            elif not (raw_keystone is None or (
+                    isinstance(raw_keystone, str)
+                    and str(raw_keystone).strip().lower() in ("", "inherit"))):
+                keystone_value = str(raw_keystone).strip().lower()
+                if keystone_value in ("on", "true", "1"):
+                    shot["keystone"] = True
+                elif keystone_value in ("off", "false", "0"):
+                    shot["keystone"] = False
+                else:
+                    raise ValueError(
+                        "Shot %d has unknown keystone override %r." %
+                        (index, raw_keystone))
         # Blank/null means inherit. Keep the explicit zero because it is the
         # generation-significant spelling of a visually independent scene.
         explicit_context = item.get("context_length")
@@ -8192,8 +8214,16 @@ def _scene_compatibility(plan: dict[str, Any], index: int) -> dict[str, Any]:
     return {**plan["compatibility"], **scene_resolution(plan, index)}
 
 
-def _geiru_keystone_recipe(plan: dict[str, Any]) -> dict[str, Any] | None:
-    """The plan's clean-anchor recipe, or None when the profile is off."""
+def _geiru_keystone_recipe(plan: dict[str, Any],
+                           index: int) -> dict[str, Any] | None:
+    """The clean-anchor recipe entering one scene, or None when it is off.
+
+    A scene's own `keystone` boundary override wins over the Plan's
+    scene-continuity profile; absence inherits it.
+    """
+    shot = plan["shots"][int(index) - 1]
+    if "keystone" in shot:
+        return dict(GEIRU_KEYSTONE_RECIPE) if shot["keystone"] else None
     return _resolved_transition_policy(plan).get("keystone")
 
 
@@ -19096,7 +19126,7 @@ class MiniMaxH3ChainContext:
             detail_video_seed = (
                 int(shot["seed"]) ^ int(DETAIL_AV_RECIPE["seed_xor"]))
             keystone = None
-            if _geiru_keystone_recipe(plan) is not None:
+            if _geiru_keystone_recipe(plan, index) is not None:
                 keystone = _geiru_keystone_anchor(visual_state, plan, index)
             out_conditioning, out_latent, trim = apply_masked_prefix(
                 conditioning=conditioning,
@@ -19175,8 +19205,8 @@ class MiniMaxH3ChainContext:
                     raise ValueError(
                         "Geiru Keystone needs Chain Context's optional MODEL "
                         "input so the chain's own latent 0 can be put back "
-                        "after sampling. Connect the H3 MODEL, or switch "
-                        "Scene continuity off Geiru Keystone.")
+                        "after sampling. Connect the H3 MODEL, or turn this "
+                        "scene's Keystone anchor off.")
                 out_model = install_geiru_keystone(
                     out_model, out_latent[GEIRU_KEYSTONE_LATENT_KEY])
                 _LOG.info(

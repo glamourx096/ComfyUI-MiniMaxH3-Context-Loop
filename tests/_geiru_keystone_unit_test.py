@@ -176,9 +176,9 @@ def plan_for(preset, cut_scenes=()):
 
 
 anchor_plan = plan_for("geiru_keystone_av")
-assert chain._geiru_keystone_recipe(anchor_plan)["version"] == (
+assert chain._geiru_keystone_recipe(anchor_plan, 2)["version"] == (
     contracts.GEIRU_KEYSTONE_RECIPE["version"])
-assert chain._geiru_keystone_recipe(plan_for("hard_av")) is None
+assert chain._geiru_keystone_recipe(plan_for("hard_av"), 2) is None
 # A linear chain starts at scene 1; a visual cut restarts the shot where it
 # happened, so the anchor follows the picture the scene actually continues.
 assert chain._geiru_keystone_source_scene(anchor_plan, 4) == 1
@@ -198,8 +198,62 @@ else:
 # boundary recipes, so a different anchor cannot be resumed as if it matched.
 record = chain._scene_dependency_record(anchor_plan, 2)
 assert record["scopes"]["incoming_boundary"]["geiru_keystone_recipe"] == (
-    chain._geiru_keystone_recipe(anchor_plan))
+    chain._geiru_keystone_recipe(anchor_plan, 2))
 assert "geiru_keystone_recipe" not in (
     chain._scene_dependency_record(plan_for("hard_av"), 2)
 )["scopes"]["incoming_boundary"]
 print("plan: shot-start anchor resolution, hard error, dependency record pass")
+
+
+# --- per-scene clean anchor -----------------------------------------------
+def scene_plan(preset, keystone_overrides):
+    shots = []
+    for index in range(1, 5):
+        shot = {"id": "s%d" % index, "prompt": "shot %d" % index,
+                "length": 90}
+        if index in keystone_overrides:
+            shot["keystone"] = keystone_overrides[index]
+        shots.append(shot)
+    policy = contracts.chain_policy(preset, "generated", "off", "on", False)
+    return chain._normalize_plan(
+        json.dumps({"shots": shots}), "keystone-test", 576, 736, 39, "video",
+        "head", "disabled", "generated_audio", 39, 10.0, 8, 11, 18, "", 0,
+        "masked_av", policy)
+
+
+# A scene turns the anchor on over a plain Hard AV plan, without touching the
+# preset every other scene inherits.
+scene_anchor = scene_plan("hard_av", {3: True})
+assert scene_anchor["shots"][2]["keystone"] is True
+assert "keystone" not in scene_anchor["shots"][1]
+assert chain._geiru_keystone_recipe(scene_anchor, 2) is None
+assert chain._geiru_keystone_recipe(scene_anchor, 3) == (
+    contracts.GEIRU_KEYSTONE_RECIPE)
+assert "geiru_keystone_recipe" in chain._scene_dependency_record(
+    scene_anchor, 3)["scopes"]["incoming_boundary"]
+assert "geiru_keystone_recipe" not in chain._scene_dependency_record(
+    scene_anchor, 2)["scopes"]["incoming_boundary"]
+
+# An explicit off wins over the Plan profile; absence still inherits it.
+mixed_anchor = scene_plan("geiru_keystone_av", {2: False})
+assert chain._geiru_keystone_recipe(mixed_anchor, 2) is None
+assert chain._geiru_keystone_recipe(mixed_anchor, 3) == (
+    contracts.GEIRU_KEYSTONE_RECIPE)
+assert chain._geiru_keystone_recipe(anchor_plan, 2) == (
+    contracts.GEIRU_KEYSTONE_RECIPE)
+# The override is a scene declaration, so it invalidates only that scene and
+# the continuations after it.
+assert chain._scene_dependency_record(
+    scene_anchor, 2)["generation_hash"] == chain._scene_dependency_record(
+    plan_for("hard_av"), 2)["generation_hash"]
+assert chain._scene_dependency_record(
+    scene_anchor, 3)["generation_hash"] != chain._scene_dependency_record(
+    plan_for("hard_av"), 3)["generation_hash"]
+for invalid in ("maybe", 2, [], {}):
+    try:
+        scene_plan("hard_av", {2: invalid})
+    except ValueError as exc:
+        assert "keystone override" in str(exc)
+    else:
+        raise AssertionError("a Plan accepted keystone %r" % (invalid,))
+print("plan: per-scene clean anchor, inherit/off overrides, dependency pass")

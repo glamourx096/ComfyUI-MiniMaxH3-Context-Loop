@@ -6,7 +6,7 @@ import {
     PRIMARY_TRANSITION_PRESETS,
     resolvedPresetName,
     transitionPreset,
-} from "./h3_policy_core.mjs?v=0.7.11";
+} from "./h3_policy_core.mjs?v=0.7.12";
 import {resolveAudioContextLength, resolveAudioPolicy, resolveTransitionPolicy} from "./h3_socket_presentation_core.mjs?v=0.7.11";
 
 const CHAIN_POLICY_NODE = "MiniMaxH3ChainPolicy";

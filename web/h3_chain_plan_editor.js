@@ -41,15 +41,18 @@ import {availableReferenceRecords} from "./h3_reference_preview_core.mjs?v=0.7.2
 import {syncManagedPlanRunName} from "./h3_project_asset_sync_core.mjs?v=0.7.3";
 import {
     applySceneAudioOverride,
+    applySceneKeystoneOverride,
     applySceneLipSync,
     sceneLipSyncMode,
     applySceneTransitionPreset,
     primaryTransitionOptions,
     sceneAudioOverride,
     sceneAudioPolicy,
+    sceneKeystoneOverride,
     sceneTransitionPreset,
+    transitionPreset,
     transitionPresetLabel,
-} from "./h3_policy_core.mjs?v=0.7.11";
+} from "./h3_policy_core.mjs?v=0.7.12";
 import {
     resolveAudioContextLength,
     resolveAudioPolicy,
@@ -728,6 +731,7 @@ function mountEditor(node) {
             sourceAudioTarget: audioPolicy.known
                 ? audioPolicy.sourceAudioTarget ?? "off" : "off",
             transitionPreset: transition.known ? transition.preset : "custom",
+            keystone: Boolean(transitionPreset(transition.preset)?.keystone),
             audioPolicy,
             defaultDurationSeconds: widgetValue(node, "default_duration_seconds", 15),
             defaultSteps: widgetValue(node, "default_steps", 20),
@@ -1267,6 +1271,7 @@ function mountEditor(node) {
                 shot, resolvedPlanSettings.continuationMode,
                 resolvedPlanSettings.contextLength,
                 resolvedPlanSettings.audioContextLength,
+                resolvedPlanSettings.keystone,
             );
             let custom = incomingTransition.querySelector(
                 'option[value="custom"]',
@@ -1606,6 +1611,28 @@ function mountEditor(node) {
             }
             syncPlan();
         });
+        const keystoneAnchor = element("select", "h3c-keystone");
+        for (const [value, label] of [
+            ["inherit", `Inherit Chain Policy · ${resolvedPlanSettings.keystone ? "On" : "Off"}`],
+            ["on", "On · graft the clean anchor frame"],
+            ["off", "Off · keep the plain boundary"],
+        ]) {
+            const option = element("option", "", label);
+            option.value = value;
+            keystoneAnchor.append(option);
+        }
+        keystoneAnchor.value = sceneKeystoneOverride(shot);
+        keystoneAnchor.title = "Geiru Keystone anchor entering this scene. "
+            + "On fills latent 0 with latent 0 of the scene this shot starts "
+            + "from, then puts the chain's own row back after sampling; a "
+            + "scene that starts its own shot has nothing to graft. Off keeps "
+            + "the plain boundary even when the Chain Policy profile enables "
+            + "the anchor.";
+        keystoneAnchor.addEventListener("change", () => {
+            applySceneKeystoneOverride(shot, keystoneAnchor.value);
+            refreshIncomingTransition();
+            syncPlan();
+        });
         const boundary = element("div", "h3c-boundary-fields");
         boundary.append(
             field("Incoming transition", incomingTransition),
@@ -1697,6 +1724,7 @@ function mountEditor(node) {
             field("Composed total / split", visualLeadFrames),
             field("Advanced audio context", audioContext),
             field("Advanced implementation", continuation),
+            field("Keystone anchor", keystoneAnchor),
             field("Boundary spatial proxy", spatialProxy),
         );
         body.append(

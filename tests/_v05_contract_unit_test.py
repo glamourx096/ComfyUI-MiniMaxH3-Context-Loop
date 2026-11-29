@@ -79,12 +79,14 @@ def main():
     assert contracts.PREFLIGHT_VERSION == "h3_preflight_v1"
     assert contracts.ADVANCED_TRANSITION_PRESETS == (
         "cut", "guide", "tone_guide", "latent_guide", "detail_guide",
-        "detail_av", "drift_av", "color_drift_av", "hard_av", "soft_av")
+        "detail_av", "drift_av", "color_drift_av", "hard_av",
+        "geiru_keystone_av", "soft_av")
     assert contracts.GENERATION_SCENE_PROFILES == {
         "Visual continuity": "guide",
         "Independent scenes": "cut",
         "Hard picture + protected audio": "hard_av",
         "Hard picture + smooth audio": "soft_av",
+        "Geiru Keystone": "geiru_keystone_av",
     }
     assert contracts.GENERATION_AUDIO_PROFILES[
         "Generate audio"] == ("generated", "off", "on", False)
@@ -184,7 +186,7 @@ def main():
         raise AssertionError("unknown paired-audio policy was accepted")
 
     assert contracts.PRIMARY_TRANSITION_PRESETS == (
-        "cut", "guide", "hard_av", "soft_av")
+        "cut", "guide", "hard_av", "soft_av", "geiru_keystone_av")
     compact = contracts.chain_policy(
         "soft_av", "source", "on", "off")
     assert compact == {

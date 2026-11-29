@@ -84,16 +84,19 @@ assert.equal(JSON.stringify(renamePlan), beforeDuplicateRename);
 import {
     PRIMARY_TRANSITION_PRESETS,
     applySceneAudioOverride,
+    applySceneKeystoneOverride,
     applySceneTransitionPreset,
     primaryTransitionOptions,
     sceneAudioOverride,
     sceneAudioPolicy,
+    sceneKeystoneOverride,
     sceneTransitionPreset,
+    transitionPreset,
     transitionPresetLabel,
 } from "../web/h3_policy_core.mjs";
 
 assert.deepEqual(PRIMARY_TRANSITION_PRESETS, [
-    "cut", "guide", "hard_av", "soft_av",
+    "cut", "guide", "hard_av", "soft_av", "geiru_keystone_av",
 ]);
 assert.deepEqual(
     primaryTransitionOptions().map(({name}) => name),
@@ -106,21 +109,54 @@ assert.equal(sceneTransitionPreset({
 assert.equal(sceneTransitionPreset({
     continuation_mode: "masked_av", context_length: 39,
 }, "guide", 22, 39), "hard_av");
+// An inherited clean-anchor profile is what that same explicit boundary means
+// when the scene does not override it.
+assert.equal(sceneTransitionPreset({
+    continuation_mode: "masked_av", context_length: 39,
+}, "guide", 22, 39, true), "geiru_keystone_av");
 const compactBoundary = {};
 applySceneTransitionPreset(compactBoundary, "hard_av");
 assert.deepEqual(compactBoundary, {
     continuation_mode: "masked_av", context_length: 39,
-    audio_context_length: 39,
+    audio_context_length: 39, keystone: false,
 });
 compactBoundary.audio_context_length = 7;
 assert.equal(sceneTransitionPreset(compactBoundary), "custom");
 applySceneTransitionPreset(compactBoundary, "guide");
 assert.deepEqual(compactBoundary, {
     continuation_mode: "guide", context_length: 22,
-    audio_context_length: 22,
+    audio_context_length: 22, keystone: false,
 });
 applySceneTransitionPreset(compactBoundary, "inherit");
 assert.deepEqual(compactBoundary, {});
+
+// Per-scene clean anchor: the shared implementation still round-trips by name,
+// and the raw Advanced control can turn it on for any carried boundary.
+const anchorBoundary = {};
+applySceneTransitionPreset(anchorBoundary, "geiru_keystone_av");
+assert.deepEqual(anchorBoundary, {
+    continuation_mode: "masked_av", context_length: 39,
+    audio_context_length: 39, keystone: true,
+});
+assert.equal(sceneTransitionPreset(anchorBoundary), "geiru_keystone_av");
+assert.equal(sceneKeystoneOverride(anchorBoundary), "on");
+applySceneKeystoneOverride(anchorBoundary, "off");
+assert.equal(sceneTransitionPreset(anchorBoundary), "hard_av");
+assert.equal(
+    sceneTransitionPreset(anchorBoundary, "guide", 22, 22, true), "hard_av",
+);
+applySceneKeystoneOverride(anchorBoundary, "inherit");
+assert.equal(anchorBoundary.keystone, undefined);
+assert.equal(sceneKeystoneOverride(anchorBoundary), "inherit");
+assert.equal(
+    sceneTransitionPreset(anchorBoundary, "guide", 22, 22, true),
+    "geiru_keystone_av",
+);
+assert.equal(
+    sceneTransitionPreset(anchorBoundary, "guide", 22, 22, false), "hard_av",
+);
+assert.equal(transitionPreset("geiru_keystone_av").keystone, true);
+assert.equal(Boolean(transitionPreset("hard_av").keystone), false);
 assert.equal(transitionPresetLabel("soft_av"), "Soft AV");
 assert.equal(
     transitionPresetLabel("color_drift_av"), "Color-Stable Drift AV",
@@ -1080,6 +1116,8 @@ assert.match(editorSource, /visualContextCompositions/);
 assert.match(editorSource, /Visual context source/);
 assert.match(editorSource, /Advanced audio context/);
 assert.match(editorSource, /Advanced implementation/);
+assert.match(editorSource, /field\("Keystone anchor", keystoneAnchor\)/);
+assert.match(editorSource, /applySceneKeystoneOverride/);
 assert.match(editorSource, /applySceneTransitionPreset/);
 assert.match(editorSource, /Boundary spatial proxy/);
 assert.match(editorSource, /Low-grid 5\/6 proxy · Guide/);

@@ -21,6 +21,16 @@ Newest first. This file keeps release history out of the onboarding README.
   the scene dependency contract. Switching the profile mid-run still needs
   `verify_resume_history` off, like any other boundary-profile change.
 
+- Make the Geiru Keystone clean anchor a per-scene boundary choice. A scene's
+  Incoming transition can select Geiru Keystone directly, and its Advanced
+  **Keystone anchor** control can inherit, turn on, or turn off the Plan profile
+  for that scene alone (`shots[n].keystone`). The anchor follows that scene's
+  own shot start, the recipe is recorded in the scene dependency so only that
+  scene and its continuations are invalidated, and it now also applies to
+  Drift-Control AV, which leaves the anchor row locked. Previously a per-scene
+  Geiru Keystone selection stored the same `masked_av`/39 boundary as Hard AV
+  and silently read back as Hard AV.
+
 - Add a configurable Direct API timeout for prompt optimization and asset
   descriptions (30–7200 seconds, default 300), with an actionable timeout error
   for slow/reasoning models (#114). Keep media permission and destination guards.

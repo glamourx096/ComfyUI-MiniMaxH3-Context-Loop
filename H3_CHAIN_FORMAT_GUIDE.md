@@ -227,7 +227,8 @@ Shot = string | {
   "lora_route"?: "base" | "a" | "b" | "c" | "d",
   "context_length"?: 0 | 1 | 5 | 22 | 39 | ... | 243,
   "audio_context_length"?: integer, // 0..240
-  "continuation_mode"?: "guide" | "tone_carry_guide" | "latent_guide" | "tapered_guide" | "masked_av" | "tapered_av" | "feathered_av" | "audio_feathered_av" | "drift_control_av"
+  "continuation_mode"?: "guide" | "tone_carry_guide" | "latent_guide" | "tapered_guide" | "masked_av" | "tapered_av" | "feathered_av" | "audio_feathered_av" | "drift_control_av",
+  "keystone"?: boolean             // clean anchor entering this scene
 }
 ```
 
@@ -531,6 +532,15 @@ audio carry, while a positive value can continue sound with video context `0`.
 It applies to `generated_audio` and `source_plus_timeline`; `source_track` uses
 its exact timeline slice. Masked AV ignores the independent value and preserves
 audio for the same physical interval as its video prefix.
+
+`keystone` is the per-scene Geiru Keystone clean-anchor choice. `true` fills
+this scene's latent 0 with latent 0 of the scene its shot starts from, then puts
+the chain's own row back after sampling; `false` keeps the plain boundary even
+when the Plan's scene-continuity profile enables the anchor. Omit it to inherit
+the profile. It needs a carried picture prefix, so a scene that starts its own
+shot (or carries no context) has nothing to graft. The recipe is part of the
+scene dependency contract, so changing it invalidates that scene and the
+continuations after it.
 
 The compact Plan editor places these controls beside Steps under **Show
 advanced**; Plan Studio keeps them in the existing scene-properties row.

@@ -50,7 +50,7 @@ assert.equal(sceneTransitionPreset(studioBoundary), "inherit");
 applySceneTransitionPreset(studioBoundary, "soft_av");
 assert.deepEqual(studioBoundary, {
     continuation_mode: "audio_feathered_av", context_length: 39,
-    audio_context_length: 39,
+    audio_context_length: 39, keystone: false,
 });
 
 const rows = [
@@ -631,6 +631,8 @@ assert.match(source, /row\.loraRoute/);
 assert.doesNotMatch(source, /Advanced boundary controls/);
 assert.doesNotMatch(source, /ADVANCED_BOUNDARY_OPEN_PROPERTY/);
 assert.match(source, /field\("Boundary implementation", implementation\)/);
+assert.match(source, /field\("Keystone anchor", keystoneAnchor\)/);
+assert.match(source, /applySceneKeystoneOverride/);
 assert.match(source, /applySceneTransitionPreset/);
 assert.match(source, /field\("Boundary spatial proxy", spatialProxyControl\)/);
 assert.match(source, /Low-grid 5\/6 proxy · Guide/);
