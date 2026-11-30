@@ -75,6 +75,8 @@ recovery layer around them.
 | **Rich Scene Prompt Editor (Experimental)** | Plan → Plan | You want the experimental rich editor and optional optimizer UI. |
 | **Plan Studio (Experimental)** | Plan and optional Source Timeline → Plan | You want editorial placement, gaps, chapter views, previews, timeline controls, or picture-only alternate final-cut takes. |
 | **Project Asset Carousel** | Project name/catalog; optional existing tagged refs or upscale model → project assets, references, Source Timeline | You want one project library instead of many loader/tag nodes. It also owns the Run's workflow write lock and exposes release/force-takeover controls. See the [Carousel guide](PROJECT_ASSETS.md). |
+| **Project Asset → Images** | Carousel `project_assets` + picture tags → nine IMAGE sockets, width, height, first asset id | Feed Carousel pictures into an edit or reference graph without re-uploading them. The first selected tag feeds `image_1`/`<Picture 1>`; unused slots return nothing. |
+| **Project Asset ← Image** | Rendered IMAGE + Carousel `project_assets`, optional source asset id → `status`, `asset_id` | Store a rendered still as a new project picture. Execution pauses until the tag is confirmed, and a tag another card already uses is refused instead of overwritten. |
 | **Scene LoRA Scheduler** | Model plus lazily revealed LoRA inputs; state → scene model | Different scenes use different connected LoRA routes. |
 | **Lip-Sync Options** | Timing/denoise widgets; optional vocal stem → lip-sync options and voice | The Generation Profile uses **Lip-sync to source audio**. |
 | **Advanced Policy Override** | chain policy + advanced transition → chain policy | You need Tone, Latent, Detail, Drift-Control, or Color-Stable Drift behavior. |

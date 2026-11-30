@@ -237,6 +237,47 @@ def _unique_tag(catalog: dict[str, Any], value: Any, fallback: str,
     return tag
 
 
+def tag_owner(catalog: dict[str, Any], tag: Any) -> dict[str, Any] | None:
+    """Return the asset holding an exact tag, or None when the tag is free.
+
+    A published edit must never silently share a tag with another card, so
+    callers ask this before writing. Enabled cards win over disabled ones:
+    prompts resolve the card that is actually available today even when an
+    older disabled card still carries the same tag. Ties fall back to the
+    most recently updated entry.
+    """
+    wanted = str(tag or "").strip()
+    if not wanted:
+        return None
+    matches = [item for item in catalog.get("assets", [])
+               if str(item.get("tag") or "") == wanted]
+    if not matches:
+        return None
+    matches.sort(key=lambda item: (
+        bool(item.get("enabled", True)),
+        str(item.get("updated_at") or "")), reverse=True)
+    return dict(matches[0])
+
+
+def next_edit_tag(catalog: dict[str, Any], source_tag: Any = "") -> str:
+    """Numbered edit tag that no existing asset holds yet.
+
+    Counters are scoped to one source tag so ``frame1_edit_002`` follows
+    ``frame1_edit_001`` without unrelated edits pushing the number along.
+    """
+    stem = str(source_tag or "").strip().lstrip("@#")
+    # Leave room for "_edit_" and at least three digits inside a 64-char tag.
+    base = _safe_tag(stem, "edit")[:55].rstrip("_-") if stem else ""
+    prefix = "%s_edit_" % base if base else "edit_"
+    pattern = re.compile(r"%s(\d+)$" % re.escape(prefix))
+    highest = 0
+    for item in catalog.get("assets", []):
+        match = pattern.fullmatch(str(item.get("tag") or ""))
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return "%s%03d" % (prefix, highest + 1)
+
+
 _VERSION_TAG_RE = re.compile(r"^(.*)-v(\d+)$")
 
 
@@ -1241,6 +1282,55 @@ class ProjectAssetStore:
         derived["updated_at"] = _utc_now()
         saved = self._save_catalog(catalog)
         return {"catalog": saved, "asset": dict(derived), "reused": False}
+
+    @_project_mutation
+    def publish_pipeline_image(
+            self, project: Any, rendered_path: Any, *, tag: Any,
+            parent_asset_id: Any = "",
+            operation_id: Any = "") -> dict[str, Any]:
+        """Store one rendered still as a new project picture.
+
+        Pipeline edits follow the crop/upscale lineage contract: the result is
+        a new asset that records its source in ``parent_asset_id`` and reuses
+        the same ``operation_id`` on a retried execution. Unlike a crop it
+        never takes over the source's tag and never writes over the source's
+        media, so a tag that is already in use stays an error for the caller.
+        """
+        operation_id = str(operation_id or "")[:128]
+        existing = self.operation_asset(project, operation_id)
+        if existing is not None:
+            return existing
+        tag = _safe_tag(tag, "image")
+        owner = tag_owner(self.load(project), tag)
+        if owner is not None:
+            # Never rename this asset behind the caller's back: the confirmed
+            # tag is the handle prompts use, so a taken tag is an error.
+            raise ValueError(
+                "Project tag %r is already used by another asset; choose a "
+                "different tag." % tag)
+        parent = None
+        if str(parent_asset_id or "").strip():
+            parent, _path = self.asset(project, parent_asset_id)
+            if parent.get("kind") != "image":
+                raise ValueError(
+                    "Only image assets can be extended by a pipeline edit.")
+        result = self.import_file(
+            project, rendered_path, role="picture", tag=tag,
+            original_name="%s.png" % tag, source_kind="pipeline",
+            options=dict((parent or {}).get("options") or {}),
+            folder_id=(parent or {}).get("folder_id"))
+        catalog = result["catalog"]
+        published_id = str(result["asset"]["id"])
+        published = next(item for item in catalog["assets"]
+                        if str(item.get("id") or "") == published_id)
+        published["parent_asset_id"] = str((parent or {}).get("id") or "")
+        lineage = {"kind": "pipeline_edit"}
+        if operation_id:
+            lineage["operation_id"] = operation_id
+        published["transform"] = lineage
+        published["updated_at"] = _utc_now()
+        saved = self._save_catalog(catalog)
+        return {"catalog": saved, "asset": dict(published), "reused": False}
 
     def derive_image(
             self, project: Any, asset_id: Any, *, crop: Any, target: Any,

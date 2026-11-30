@@ -4,6 +4,19 @@ Newest first. This file keeps release history out of the onboarding README.
 
 ## Unreleased
 
+- Add **Project Asset → Images** and **Project Asset ← Image**, so a graph can
+  edit a Carousel picture and store the result without re-uploading it by hand.
+  `Project Asset → Images` turns selected picture tags into nine IMAGE sockets in
+  Picture order (slot 1 → `<Picture 1>`), exposes the first picture's width,
+  height, and asset id, and fails with the available tags when a selection does
+  not resolve. `Project Asset ← Image` pauses execution *before* writing and
+  confirms the tag in a panel with Continue/Reject (pre-filled
+  `<source>_edit_001`, or `edit_001` without a source): a tag that another card
+  already holds blocks Continue instead of renaming or overwriting, Reject
+  leaves the run running, and the same picture is never published twice.
+  Published pictures record their source asset, inherit its folder and options,
+  and appear as derived edits. Both nodes require the workflow to own the Run.
+
 - Duplicate a scene under the next free number when its name ends in a digit:
   `scene_04` becomes `scene_05` instead of `scene_04_copy`. Names without a
   trailing number, and purely numeric names (which the Plan reads as scene

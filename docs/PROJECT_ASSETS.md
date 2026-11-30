@@ -192,6 +192,37 @@ does not launch the downstream H3 generation loop.
 Every variant records its parent and transform so the original remains
 available.
 
+## Edit a picture with a graph, then publish it back
+
+Two nodes keep a graph edit inside the same project library:
+
+```text
+Carousel.project_assets ──► Project Asset → Images ──► <your edit graph> ──► Project Asset ← Image
+                                    image_1 … image_9                          (same project_assets)
+```
+
+- **Project Asset → Images** turns the tags you tick into IMAGE sockets, in
+  Picture order: the first tag feeds `image_1` and `<Picture 1>`, the second
+  `image_2`, and so on up to nine. Select the tags once and only change which
+  assets they point at, so no rewiring is needed per edit. A selected tag that
+  is missing, disabled, or not a picture fails with the list of available
+  picture tags. `width`/`height` describe the first selected picture and
+  `asset_id` identifies it.
+- **Project Asset ← Image** stores the rendered still in the same Run. Its tag
+  is confirmed in a pause panel that opens before anything is written: the
+  field is pre-filled with `<source>_edit_001` (or `edit_001` when no source is
+  connected), you can type another tag, and **Continue** writes it while
+  **Reject** skips the write and lets the run finish. A tag another card already
+  holds — enabled or disabled — blocks **Continue**, because publishing never
+  renames, never overwrites, and never disables an existing asset. If the same
+  picture is published again (a re-queued graph), the node reports
+  `already published` and adds nothing.
+
+The new card records its source in `parent_asset_id`, inherits that asset's
+folder and reference options, and shows up under it as a derived edit. Writing
+requires this workflow to own the Run, so take ownership in the Carousel first
+when another tab holds it.
+
 ## Organize the library
 
 - Duplicate a card without copying its media bytes again.
