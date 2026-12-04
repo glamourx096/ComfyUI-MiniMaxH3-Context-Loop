@@ -165,7 +165,7 @@ function mount(node) {
     video.loop = true;
     video.preload = "metadata";
     video.playsInline = true;
-    video.title = "Silent Tiny-VAE preview: review motion and composition, not final detail.";
+    video.title = "Tiny-VAE preview: review motion and composition, plus this take's low-pass audio when audio_vae is connected. Not final detail.";
     const grip = text("div", "", "h3sh-grip");
     grip.title = "Drag to resize the preview. Double-click to fit the node again.";
     grip.setAttribute("role", "separator");
@@ -213,8 +213,8 @@ function mount(node) {
     const gateNotice = text("p", "Review gate off for the next queue: upscale the saved choice, or run just the first seed automatically. Middle-pass recovery stays enabled. This does not bypass the final Review Gate.", "h3sh-notice h3sh-gate-notice");
     gateNotice.hidden = true;
     const help = text("details", "", "h3sh-help");
-    help.append(text("summary", "Silent motion preview · Help & recovery"),
-        text("p", "Tiny-VAE previews show approximate motion and composition, not final detail or sound. Browse with the arrows or dots, then choose a take. The current candidate finishes and saves before the rest are skipped."),
+    help.append(text("summary", "Motion preview · Help & recovery"),
+        text("p", "Tiny-VAE previews show approximate motion and composition, not final detail. Connect the H3 audio VAE to audio_vae to hear each take's low-pass audio prediction alongside the clip; without it the preview is silent. Browse with the arrows or dots, then choose a take. The current candidate finishes and saves before the rest are skipped."),
         text("p", "Preview upscale runs the configured latent lift and corrections, then the Tiny VAE, without high-resolution denoising or approving the take. Inspect lift artifacts and switch back to the low preview. A clean preview does not guarantee a clean final render."),
         text("p", "Mark several takes for upscale and choose one main take. Finish marked saves the alternates first and the main last, then shows all finished choices in Review Gate. Only the accepted main continues the scene chain."),
         text("p", "After OOM/restart, keep batch name, seed and settings fixed and queue the matching workflow in resume mode. Saved low/high passes and completed clips are reused. Selection changes are shared across tabs; cleanup waits until every marked take is saved."), recover);

@@ -238,6 +238,12 @@ class MiniMaxH3SelfLiftSeedHunt:
                        "and saved clips. After a failure, switch back to Resume to recover the new attempt. "
                        "Applies to each scene in the queued range; seed and sampling settings stay unchanged.",
         })
+        schema["optional"]["audio_vae"] = ("VAE", {
+            "tooltip": "Optional MiniMax H3 audio VAE. Connected: each review preview decodes its own take's "
+                       "generated audio and plays it with the clip, so speech and music can be reviewed. "
+                       "That audio is the low-pass prediction, not the finished mix. Previews saved by "
+                       "earlier runs stay silent until the take is regenerated.",
+        })
         schema["hidden"] = {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO",
                             "unique_id": "UNIQUE_ID", "dynprompt": "DYNPROMPT"}
         return schema
@@ -253,7 +259,8 @@ class MiniMaxH3SelfLiftSeedHunt:
         "Choose early to finish saving the current candidate, skip the rest and upscale your selection. "
         "Turn Review gate off to run one take without a pause, retaining middle-pass recovery. "
         "Keep seed fixed to resume. Wire selected_state to Segment Save and Review Gate/Loop End. "
-        "Review previews require KJNodes' TAEH3 decoder and are silent and approximate, not final-quality renders.")
+        "Review previews require KJNodes' TAEH3 decoder; connect the H3 audio VAE to audio_vae to hear "
+        "each take. Both previews stay approximate, not final-quality renders.")
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -263,7 +270,7 @@ class MiniMaxH3SelfLiftSeedHunt:
                      cfg=1.0, negative=None, candidate_count=4, batch_name="hunt_1",
                      tiny_vae="taeh3.safetensors", prompt=None, extra_pnginfo=None,
                      unique_id=None, dynprompt=None, auto_remove_saved_takes=False, review_enabled=True,
-                     model_hires=None, run_mode="resume", highres_tiling=None):
+                     model_hires=None, run_mode="resume", highres_tiling=None, audio_vae=None):
         import folder_paths
         import torch
         import comfy.nested_tensor
@@ -442,13 +449,14 @@ class MiniMaxH3SelfLiftSeedHunt:
                     if not path.is_file():
                         middle = await _work(load_bundle, folder / take["checkpoint"])
                         lifted = await _work(run, int(take["seed"]), handoff=middle, stop_after_lift=True)
+                        audio = middle.get("audio_prediction")
                         del middle
                         raw = int(shot["raw_frames"])
                         trim = max(0, raw - int(shot.get("delivered_frames", raw)))
                         try:
-                            await _work(save_preview, lifted, path, tiny_vae, raw, trim)
+                            await _work(save_preview, lifted, path, tiny_vae, raw, trim, audio=audio, audio_vae=audio_vae)
                         finally:
-                            del lifted
+                            del lifted, audio
                 except Exception as exc:
                     # An optional preview failure must not lose the low take or
                     # close the gate. Cancellation/Comfy interruption propagate.
@@ -468,7 +476,7 @@ class MiniMaxH3SelfLiftSeedHunt:
             # An already approved batch jumps directly to the selected high pass.
             if record.get("selected") is None:
                 if review_enabled:
-                    await _work(check_preview, tiny_vae)
+                    await _work(check_preview, tiny_vae, audio_vae)
                 count = int(candidate_count) if review_enabled else 1
                 for ordinal in range(1, count + 1):
                     throw_exception_if_processing_interrupted()
@@ -497,7 +505,8 @@ class MiniMaxH3SelfLiftSeedHunt:
                         await _work(update, phase="preview", current=ordinal)
                         raw = int(shot["raw_frames"])
                         trim = max(0, raw - int(shot.get("delivered_frames", raw)))
-                        await _work(save_preview, middle["video_prediction"], preview, tiny_vae, raw, trim)
+                        await _work(save_preview, middle["video_prediction"], preview, tiny_vae, raw, trim,
+                                    audio=middle.get("audio_prediction"), audio_vae=audio_vae)
                     del middle
                     take = {"ordinal": ordinal, "seed": str(take_seed), "checkpoint": checkpoint,
                             "preview": preview.relative_to(store.root).as_posix() if preview.is_file() else None}

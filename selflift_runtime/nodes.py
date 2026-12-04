@@ -667,6 +667,9 @@ def progressive_sample(model, positive, negative, vae, latent_image, sampler, si
             auxiliary_next = [_euler_step(state.to(device), denoised.to(device), sigma_k, sigma_next)
                               for state, denoised in zip(low_streams[1:], x0_streams[1:])]
         z0_low_vae = latent_format.process_out(x0_streams[0].float()).to(device)
+        # The auxiliary stream becomes noisy at sigma_next, so keep the clean audio
+        # prediction for the review preview. Core's vae_decode_audio takes it last.
+        audio_prediction = (x0_streams[-1].float() / float(getattr(model_sampling, "audio_scale", 1.0))).detach().cpu().contiguous().clone()
         del low_streams, x0_streams
     else:
         expected_format = radau.FORMAT if radau_mode else "h3_selflift_middle_v1"
@@ -678,6 +681,7 @@ def progressive_sample(model, positive, negative, vae, latent_image, sampler, si
                 or not torch.equal(handoff["sigmas"].cpu(), sigmas.cpu())):
             raise ValueError("SelfLift middle pass does not match this sampling schedule/seed/grid.")
         z0_low_vae = handoff["video_prediction"].to(device)
+        audio_prediction = handoff.get("audio_prediction")
         auxiliary_next = [value.to(device) for value in handoff["auxiliary_next"]]
         if (tuple(z0_low_vae.shape) != low_shape
                 or [tuple(s.shape) for s in auxiliary_next] != [tuple(s.shape) for s in audio_streams]):
@@ -691,6 +695,7 @@ def progressive_sample(model, positive, negative, vae, latent_image, sampler, si
                 "transition_step": int(transition_step), "target_shape": list(video_anchor.shape),
                 "sigmas": sigmas.detach().cpu().clone(),
                 "video_prediction": z0_low_vae.detach().cpu().contiguous().clone(),
+                "audio_prediction": audio_prediction,
                 "auxiliary_next": [value.detach().cpu().contiguous().clone() for value in auxiliary_next]}
         if radau_mode:
             middle["sampler_contract"] = sampler_contract

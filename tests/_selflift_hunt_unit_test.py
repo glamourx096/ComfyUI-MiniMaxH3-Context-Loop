@@ -53,12 +53,14 @@ class HuntTests(unittest.IsolatedAsyncioTestCase):
             p.start(); self.addCleanup(p.stop)
         CALLS.clear()
 
-    def fake_preview(self, video, path, tiny, raw, trim):
+    def fake_preview(self, video, path, tiny, raw, trim, audio=None, audio_vae=None):
         # It must already be possible to restore the low stage if decode dies.
         batch = self.store.list()[0]
         candidate = self.store.locate(batch["id"]) / ("take_%04d.safetensors" % batch["current"])
         self.assertTrue(candidate.is_file())
         self.assertEqual((raw, trim), (56, 5))
+        # The clean low-pass audio prediction travels with the saved middle pass.
+        self.assertEqual(tuple(audio.shape), (1, 32, 2, 80))
         store_module.atomic_json(path, {"fake_preview": True})
 
     async def run_node(self, candidates=2, **kwargs):
@@ -112,9 +114,10 @@ class HuntTests(unittest.IsolatedAsyncioTestCase):
     async def test_review_gate_schema_appends_default_on_for_old_workflows(self):
         with patch.object(preview, "tiny_models", return_value=["taeh3.safetensors"]):
             optional = hunt.MiniMaxH3SelfLiftSeedHunt.INPUT_TYPES()["optional"]
-        self.assertEqual(list(optional)[-3:], ["auto_remove_saved_takes", "review_enabled", "run_mode"])
+        self.assertEqual(list(optional)[-4:], ["auto_remove_saved_takes", "review_enabled", "run_mode", "audio_vae"])
         self.assertIs(optional["review_enabled"][1]["default"], True)
         self.assertEqual(optional["run_mode"][1]["default"], "resume")
+        self.assertEqual(optional["audio_vae"][0], "VAE")
 
     async def test_regenerate_keeps_old_attempt_and_resume_reuses_new_finished_result(self):
         def prompt(mode):
@@ -196,6 +199,16 @@ class HuntTests(unittest.IsolatedAsyncioTestCase):
         resumed = await self.run_node(1, review_enabled=False)
         self.assertEqual([v["shape"][-2:] for v in CALLS], [(4, 6), (8, 12)])
         self.assertEqual(resumed["ui"]["h3_selflift_hunt"], [latest["id"]])
+
+    async def test_audio_vae_reaches_the_review_preview(self):
+        seen = []
+        def preview_call(video, path, tiny, raw, trim, audio=None, audio_vae=None):
+            seen.append(audio_vae)
+            self.fake_preview(video, path, tiny, raw, trim, audio, audio_vae)
+        sentinel = object()
+        with patch.object(preview, "save_preview", side_effect=preview_call):
+            await self.select_when_ready(asyncio.create_task(self.run_node(1, audio_vae=sentinel)))
+        self.assertEqual(seen, [sentinel])
 
     async def test_gate_off_runs_one_take_without_preview_and_keeps_recovery(self):
         with patch.object(preview, "check_preview", side_effect=AssertionError("No decoder needed")), \
@@ -495,10 +508,10 @@ class HuntTests(unittest.IsolatedAsyncioTestCase):
                         wait_for_choice()
                     return original(*args, **kwargs)
 
-                def decoding(*args):
+                def decoding(*args, **kwargs):
                     if stage == "preview" and self.store.list()[0]["current"] == 2:
                         wait_for_choice()
-                    self.fake_preview(*args)
+                    self.fake_preview(*args, **kwargs)
 
                 with patch.object(runtime, "progressive_sample", side_effect=sampling), \
                      patch.object(preview, "save_preview", side_effect=decoding):
@@ -558,10 +571,10 @@ class HuntTests(unittest.IsolatedAsyncioTestCase):
                     if stage == "low" and kwargs.get("stop_after_low") and args[7] == 43:
                         choose_then_fail()
                     return original(*args, **kwargs)
-                def decoding(*args):
+                def decoding(*args, **kwargs):
                     if stage == "preview" and self.store.list()[0]["current"] == 2:
                         choose_then_fail()
-                    self.fake_preview(*args)
+                    self.fake_preview(*args, **kwargs)
                 name = "early_oom_" + stage
                 with patch.object(runtime, "progressive_sample", side_effect=sampling), \
                      patch.object(preview, "save_preview", side_effect=decoding):

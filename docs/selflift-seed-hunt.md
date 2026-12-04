@@ -15,6 +15,8 @@ node and the ordinary Review Gate remain supported.
    The decoder is the same one used by Model Preview Override KJ. The
    [Kijai H3 TAE weights](https://huggingface.co/Kijai/MiniMax-H3-TAE/blob/main/vae_approx/taeh3.safetensors)
    and the temporal TAEH3 format supported by KJNodes both work.
+   Connect the MiniMax H3 audio VAE to the optional `audio_vae` input to hear
+   each take: the preview then muxes that take's own low-pass audio prediction.
 3. Set candidate count and a batch name. Keep the base seed **fixed**. Queue.
    Candidate seeds are base seed, base seed + 1, etc., wrapping at uint64.
 4. Browse the low-pass videos with the Review Gate-style arrows or dots.
@@ -26,9 +28,16 @@ node and the ordinary Review Gate remain supported.
    The single player fills the node; drag
    its lower handle to resize it, or double-click the handle to restore auto-fit.
    Only approved takes get the remaining high-resolution steps, one at a time.
-   These are silent, approximate motion/composition previews, not final-detail
-   or audio-quality previews. Flat 2D TAE frames repeat at H3's token timing;
+   These are approximate motion/composition previews, not final-detail
+   renders. Flat 2D TAE frames repeat at H3's token timing;
    playback duration is correct, but motion has fewer distinct frames.
+   With `audio_vae` connected the clip also plays the audio predicted at the
+   low-resolution boundary: enough to judge speech, music and per-seed
+   variation, but the high-resolution pass keeps denoising the audio, so the
+   finished clip sounds different. Without it the preview stays silent.
+   Previews are written once per take, so a silent preview saved by an earlier
+   run stays silent until that take (and any saved upscale preview) is
+   regenerated.
 5. Wire `selected_state` to downstream Trim, Segment Save, final Review Gate
    and Loop End. This records the chosen seed and carries it to later scenes.
    The example already does this. Keep the final Review Gate's candidate count
@@ -64,7 +73,8 @@ is locked while finishing; browsing remains available.
 
 **Preview upscale** sits beside **Use take — finish upscale**. It reuses the
 saved low pass, applies the configured upscaler and lift corrections (including
-`rho` when enabled), and decodes a silent full-resolution Tiny-VAE preview.
+`rho` when enabled), and decodes a full-resolution Tiny-VAE preview with the
+same low-pass audio track (`audio_vae` only; the lift never changes audio).
 It does **not** run the high denoiser, change the seed, select the candidate,
 or release the gate. With `rho=0`, it does not need a full-VAE round trip.
 

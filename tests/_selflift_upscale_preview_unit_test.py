@@ -116,10 +116,10 @@ class UpscalePreviewHuntTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_preview_failure_keeps_gate_and_low_take_retryable(self):
         fail = True
-        def decode(video, path, tiny, raw, trim):
+        def decode(video, path, tiny, raw, trim, **audio):
             if fail and path.name.endswith(".upscale.mp4"):
                 raise RuntimeError("decode OOM")
-            self.fake_preview(video, path, tiny, raw, trim)
+            self.fake_preview(video, path, tiny, raw, trim, **audio)
         with patch.object(h.preview, "save_preview", side_effect=decode):
             task, record = await self.start_waiting()
             f.CALLS.clear()
@@ -137,8 +137,8 @@ class UpscalePreviewHuntTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_request_during_low_runs_after_current_take_before_next_candidate(self):
         original = h.preview.save_preview.side_effect
-        def decoded(video, path, tiny, raw, trim):
-            original(video, path, tiny, raw, trim)
+        def decoded(video, path, tiny, raw, trim, **audio):
+            original(video, path, tiny, raw, trim, **audio)
             record = self.store.list()[0]
             if record["current"] == 2 and record["phase"] == "preview":
                 self.request(record, 1)

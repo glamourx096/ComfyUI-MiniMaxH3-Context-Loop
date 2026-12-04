@@ -4,6 +4,15 @@ Newest first. This file keeps release history out of the onboarding README.
 
 ## Unreleased
 
+- SelfLift Seed Hunt review previews can now play each take's own audio. Connect
+  the MiniMax H3 audio VAE to the new optional `audio_vae` input and the low-pass
+  preview muxes that take's audio prediction as an AAC track; without it the
+  preview stays silent. The clean audio prediction is saved with the low-pass
+  handoff (`audio_prediction`), because the auxiliary stream kept for the
+  high-resolution pass is already re-noised and cannot be decoded. The preview
+  audio is the low-resolution boundary prediction, not the finished mix, and
+  takes saved by earlier runs keep their silent preview until regenerated.
+
 - Add **Project Asset → Images** and **Project Asset ← Image**, so a graph can
   edit a Carousel picture and store the result without re-uploading it by hand.
   `Project Asset → Images` turns selected picture tags into nine IMAGE sockets in
